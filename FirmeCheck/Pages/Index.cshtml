@@ -1,0 +1,462 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Verificare companie";
+}
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" asp-page="/Index" aria-label="FirmeCheck, pagina principală">
+            <span class="brand-mark">f<span>.</span></span>
+            <span>firme<span class="brand-light">check</span></span>
+        </a>
+        <div class="workspace-label">SPAȚIUL TĂU</div>
+        <a class="side-link active" href="#cautare"><span class="side-icon">⌕</span> Verificare firmă</a>
+        <a class="side-link" href="#surse"><span class="side-icon">▤</span> Surse de date</a>
+        <div class="sidebar-bottom">
+            <div class="sidebar-note">
+                <span class="note-icon">✳</span>
+                <div><strong>Date cu sursă verificabilă</strong><small>Vezi proveniența fiecărei informații.</small></div>
+            </div>
+            <div class="sidebar-foot">FirmeCheck <span>·</span> versiunea 1.0</div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div class="breadcrumb">Monitorizare <span>/</span> <strong>Verificare companie</strong></div>
+            <div class="topbar-right"><span class="secure-dot"></span> Conexiune securizată <span class="topbar-divider"></span> RO</div>
+        </header>
+
+        <div class="page-content">
+            <section class="intro" id="cautare">
+                <div class="eyebrow"><span class="eyebrow-line"></span> INTELLIGENCE DE BUSINESS</div>
+                <h1>Cunoaște-ți partenerii.<br /><span>Înainte să semnezi.</span></h1>
+                <p class="intro-copy">Verifică datele oficiale ale unei companii din România într-un singur loc. Începe cu un CUI.</p>
+
+                <form method="post" asp-page-handler="Search" class="search-form" id="search-form">
+                    <label class="sr-only" for="cui-input">CUI sau CIF firmă</label>
+                    <span class="search-icon" aria-hidden="true">⌕</span>
+                    <input asp-for="Cui" id="cui-input" placeholder="Introdu CUI-ul companiei (ex. 12345678)" inputmode="numeric" autocomplete="off" />
+                    <button type="submit" id="search-button"><span>Verifică firma</span><span aria-hidden="true">→</span></button>
+                </form>
+                <div class="search-hint"><span class="live-pulse"></span> Interogare directă ANAF <span class="hint-separator">·</span> fără cont</div>
+
+                @if (Model.ErrorMessage is not null)
+                {
+                    <div class="alert-error" role="alert"><span>!</span> @Model.ErrorMessage</div>
+                }
+            </section>
+
+            @if (Model.Company is not null)
+            {
+                <section class="company-result" aria-live="polite">
+                    <div class="result-heading">
+                        <div>
+                            <div class="eyebrow"><span class="eyebrow-line"></span> REZULTAT ANAF · CUI @Model.Company.Cui</div>
+                            <h2>@Model.Company.Name</h2>
+                            <p>@Model.Company.Address</p>
+                        </div>
+                        <span class="verified-badge"><span>✓</span> Sursă oficială ANAF</span>
+                    </div>
+                    <div class="result-grid">
+                        <div class="result-card">
+                            <span class="card-label">STARE ÎNREGISTRARE</span>
+                            <strong class="status-value @(Model.Company.IsInactive ? "status-risk" : "status-good")">
+                                <span class="status-dot"></span>@Model.Company.ActivityStatus
+                            </strong>
+                            <small>@(Model.Company.IsInactive ? "Activitate inactivă" : "Conform răspunsului ANAF")</small>
+                        </div>
+                        <div class="result-card">
+                            <span class="card-label">PLĂTITOR TVA</span>
+                            <strong>@Model.Company.VatPayer</strong>
+                            <small>Înregistrare în scopuri de TVA</small>
+                        </div>
+                        <div class="result-card">
+                            <span class="card-label">SPLIT TVA</span>
+                            <strong>@Model.Company.SplitVat</strong>
+                            <small>Registrul Split TVA</small>
+                        </div>
+                        <div class="result-card">
+                            <span class="card-label">E-FACTURA</span>
+                            <strong>@Model.Company.EFactura</strong>
+                            <small>Statut returnat de endpoint</small>
+                        </div>
+                    </div>
+                    @if (Model.Company.VatPeriods.Count > 0)
+                    {
+                        <div class="periods">
+                            <span class="card-label">PERIOADE TVA</span>
+                            <div class="period-list">
+                                @foreach (var period in Model.Company.VatPeriods)
+                                {
+                                    <span class="period-chip">@period</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                    <div class="source-caption"><span class="live-pulse"></span> Date interogate în timp real prin API-ul oficial ANAF v9.</div>
+                    <div class="source-caption">Căutarea ECRIS este pornită automat după confirmarea denumirii de către ANAF.</div>
+                </section>
+            }
+
+            @if (Model.FinancialHistory is not null)
+            {
+                var financialReports = Model.FinancialHistory.Years.Where(year => year.HasData).OrderByDescending(year => year.Year).ToArray();
+                var revenueMax = financialReports.Where(year => year.Revenue.HasValue).Select(year => year.Revenue!.Value).DefaultIfEmpty(0).Max();
+                var latestAltman = financialReports.FirstOrDefault(year => year.AltmanZPrime.HasValue);
+                var latestWithFinancialData = financialReports.FirstOrDefault();
+                <section class="financial-results" aria-live="polite">
+                    <div class="court-results-heading">
+                        <div>
+                            <div class="eyebrow"><span class="eyebrow-line"></span> SITUAȚII FINANCIARE OFICIALE · ANAF</div>
+                            <h2>Istoric financiar · @Model.FinancialHistory.StartYear–@Model.FinancialHistory.EndYear</h2>
+                        </div>
+                        <span class="case-count">@financialReports.Length ani cu date</span>
+                    </div>
+                    @if (Model.FinancialHistory.ErrorMessage is not null)
+                    {
+                        <div class="alert-error" role="alert"><span>!</span> @Model.FinancialHistory.ErrorMessage Datele anterioare rămân afișate.</div>
+                    }
+                    @if (latestAltman is not null)
+                    {
+                        <div class="altman-summary">
+                            <div><span class="card-label">SCOR ALTMAN Z′ · @latestAltman.Year</span><strong>@latestAltman.AltmanZPrime?.ToString("0.00")</strong></div>
+                            <span class="altman-category">@latestAltman.AltmanRiskCategory</span>
+                        </div>
+                    }
+                    else if (latestWithFinancialData is not null)
+                    {
+                        <div class="altman-summary unavailable">
+                            <div><span class="card-label">SCOR ALTMAN Z′</span><strong>Nedisponibil</strong></div>
+                            <span>@latestWithFinancialData.AltmanUnavailableReason</span>
+                        </div>
+                    }
+                    <p class="financial-note">Z′ folosește modelul pentru companii private și necesită capital de lucru, rezultat reportat, EBIT, capitaluri proprii, datorii totale și vânzări. Scorul nu este aproximat când ANAF nu publică toate aceste componente.</p>
+
+                    @if (financialReports.Any(year => year.Revenue.HasValue))
+                    {
+                        <div class="financial-chart" role="img" aria-label="Evoluția cifrei de afaceri raportate">
+                            <strong>Cifră de afaceri netă (lei)</strong>
+                            <div class="financial-chart-bars">
+                                @foreach (var year in financialReports.Where(year => year.Revenue.HasValue))
+                                {
+                                    var height = revenueMax > 0
+                                        ? Math.Max(4, (double)(year.Revenue!.Value / revenueMax * 100m))
+                                        : 4;
+                                    <div class="financial-chart-column" title="@($"{year.Year}: {year.Revenue!.Value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO"))} lei")">
+                                        <span class="financial-chart-value">@year.Revenue!.Value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO"))</span>
+                                        <div class="financial-chart-track"><i style="height: @($"{height:0.#}%")"></i></div>
+                                        <small>@year.Year</small>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (financialReports.Length == 0)
+                    {
+                        <p class="empty-cases">Nu au fost găsite situații financiare pentru intervalul interogat.</p>
+                    }
+                    else
+                    {
+                        <div class="financial-table-wrap">
+                            <table class="financial-table">
+                                <thead>
+                                    <tr><th>An</th><th>Cifră de afaceri</th><th>Profit net</th><th>Angajați medii</th><th>Datorii</th><th>Z′</th><th>Indicatori ANAF</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var year in financialReports)
+                                    {
+                                        <tr>
+                                            <th scope="row">@year.Year</th>
+                                            <td>@(year.Revenue?.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) ?? "—")</td>
+                                            <td>@(year.NetProfit?.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) ?? "—")</td>
+                                            <td>@(year.EmployeeCount?.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) ?? "—")</td>
+                                            <td>@(year.TotalDebt?.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) ?? "—")</td>
+                                            <td title="@year.AltmanUnavailableReason">@(year.AltmanZPrime?.ToString("0.00") ?? "—")</td>
+                                            <td>
+                                                <details class="financial-indicators">
+                                                    <summary>@year.Indicators.Count indicatori</summary>
+                                                    <ul>
+                                                        @foreach (var indicator in year.Indicators)
+                                                        {
+                                                            <li><span>@indicator.Name</span><strong>@indicator.Value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO"))</strong></li>
+                                                        }
+                                                    </ul>
+                                                </details>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    <div class="source-caption">Cererile către ANAF v9 și bilanțuri respectă limita de maximum un request pe secundă; ECRIS rulează în paralel.</div>
+                </section>
+            }
+
+            @if (Model.Company is not null)
+            {
+                <section class="onrc-results" aria-live="polite">
+                    <div class="court-results-heading">
+                        <div>
+                            <div class="eyebrow"><span class="eyebrow-line"></span> DATE DESCHISE OFICIALE · ONRC</div>
+                            <h2>Registrul Comerțului · index local</h2>
+                        </div>
+                        @if (Model.OnrcIndexStatus?.IsReady == true)
+                        {
+                            <span class="case-count">Snapshot @Model.OnrcIndexStatus.Snapshot</span>
+                        }
+                    </div>
+                    @if (Model.OnrcErrorMessage is not null)
+                    {
+                        <div class="alert-error" role="alert"><span>!</span> @Model.OnrcErrorMessage</div>
+                    }
+                    else if (Model.OnrcLookup?.Company is { } onrcCompany)
+                    {
+                        <div class="onrc-company-summary">
+                            <div>
+                                <span class="card-label">DENUMIRE OFICIALĂ</span>
+                                <strong>@onrcCompany.Name</strong>
+                            </div>
+                            <div>
+                                <span class="card-label">COD DE ÎNMATRICULARE</span>
+                                <strong>@onrcCompany.RegistrationCode</strong>
+                            </div>
+                            <div>
+                                <span class="card-label">EUID</span>
+                                <strong>@(onrcCompany.Euid ?? "Nedisponibil")</strong>
+                            </div>
+                            <div>
+                                <span class="card-label">FORMĂ JURIDICĂ</span>
+                                <strong>@(onrcCompany.LegalForm ?? "Nedisponibilă")</strong>
+                            </div>
+                            <div>
+                                <span class="card-label">COD STARE (BRUT)</span>
+                                <strong>@(onrcCompany.StatusCode ?? "Nedisponibil")</strong>
+                            </div>
+                            <div>
+                                <span class="card-label">SEDIU</span>
+                                <strong>@(string.IsNullOrWhiteSpace(onrcCompany.Address) ? "Nedisponibil" : onrcCompany.Address)</strong>
+                            </div>
+                        </div>
+                        <p class="onrc-disclaimer">Codul de stare este afișat exact ca în setul ONRC și nu este interpretat automat ca activ/inactiv.</p>
+                        <div class="onrc-subsection">
+                            <h3>Administratori și reprezentanți legali <span>@onrcCompany.Representatives.Count</span></h3>
+                            @if (onrcCompany.Representatives.Count == 0)
+                            {
+                                <p class="empty-cases">Setul importat nu conține reprezentanți pentru această firmă.</p>
+                            }
+                            else
+                            {
+                                <ul class="onrc-people">
+                                    @foreach (var representative in onrcCompany.Representatives)
+                                    {
+                                        <li><strong>@representative.Name</strong><span>@representative.Role</span></li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                        <div class="onrc-subsection">
+                            <h3>Alte firme cu reprezentanți asociați <span>@(onrcCompany.AssociatedCompaniesTruncated ? "500+" : onrcCompany.AssociatedCompanies.Count.ToString())</span></h3>
+                            @if (onrcCompany.AssociatedCompanies.Count == 0)
+                            {
+                                <p class="empty-cases">Nu au fost găsite alte firme asociate reprezentanților identificați în acest snapshot.</p>
+                            }
+                            else
+                            {
+                                <div class="onrc-associated-list">
+                                    @foreach (var associatedCompany in onrcCompany.AssociatedCompanies)
+                                    {
+                                        <article>
+                                            <div><strong>@associatedCompany.Name</strong><span>CUI @associatedCompany.Cui · @associatedCompany.MatchingRepresentatives · cod stare @(associatedCompany.StatusCode ?? "nedisponibil")</span></div>
+                                            <small>@associatedCompany.RegistrationCode</small>
+                                        </article>
+                                    }
+                                </div>
+                                @if (onrcCompany.AssociatedCompaniesTruncated)
+                                {
+                                    <p class="onrc-disclaimer">Lista este limitată la primele 500 de firme asociate.</p>
+                                }
+                            }
+                        </div>
+                        <div class="source-caption">Set ONRC descărcat și indexat local. Datele reflectă snapshotul @Model.OnrcIndexStatus?.Snapshot, nu o interogare live a RECOM.</div>
+                    }
+                    else if (Model.OnrcIndexStatus?.IsReady == true)
+                    {
+                        <p class="empty-cases">CUI-ul nu a fost găsit în snapshotul ONRC local (@Model.OnrcIndexStatus.Snapshot).</p>
+                    }
+                    else
+                    {
+                        <p class="empty-cases">@(Model.OnrcIndexStatus?.Message ?? "Indexul ONRC nu este disponibil. Importul nu pornește automat și necesită peste 1 GB de transfer.")</p>
+                    }
+                </section>
+            }
+
+            @if (Model.BpiLookup is not null)
+            {
+                var bpiIsSimulation = Model.BpiLookup.Mode == FirmeCheck.Core.BpiLookupMode.Simulation;
+                <section class="bpi-results" aria-live="polite">
+                    <div class="court-results-heading">
+                        <div>
+                            <div class="eyebrow"><span class="eyebrow-line"></span> INSOLVENȚĂ · BPI</div>
+                            <h2>Buletinul Procedurilor de Insolvență</h2>
+                        </div>
+                        <span class="source-status unavailable"><i></i> @(bpiIsSimulation ? "SIMULARE · DEVELOPMENT" : "AUTENTIFICARE NECESARĂ")</span>
+                    </div>
+                    <div class="bpi-notice @(bpiIsSimulation ? "simulation" : "not-configured")" role="status">
+                        <strong>@(bpiIsSimulation ? "Mod simulare — nu sunt date oficiale" : "Căutarea live nu este configurată")</strong>
+                        <p>@Model.BpiLookup.Message</p>
+                    </div>
+                    @if (bpiIsSimulation && Model.BpiLookup.Publications.Count == 0)
+                    {
+                        <p class="empty-cases">Nu există publicații în setul demo pentru acest CUI; acest rezultat nu spune nimic despre înregistrările reale din BPI.</p>
+                    }
+                    else if (bpiIsSimulation)
+                    {
+                        <div class="bpi-publication-list">
+                            @foreach (var publication in Model.BpiLookup.Publications)
+                            {
+                                <article class="bpi-publication">
+                                    <div class="case-card-heading">
+                                        <strong>@publication.ProcedureStatus</strong>
+                                        <span>SIMULARE · @publication.BulletinNumber</span>
+                                    </div>
+                                    <div class="case-details">
+                                        <span>Publicat: @publication.PublishedOn.ToString("dd.MM.yyyy")</span>
+                                        <span>Act: @publication.DocumentType</span>
+                                        <span>Dosar: @publication.CaseNumber</span>
+                                        <span>Instanță: @publication.Court</span>
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                    @if (!bpiIsSimulation)
+                    {
+                        <a class="bpi-portal-link" href="https://myportal.onrc.ro/bpi_fo/login" target="_blank" rel="noopener noreferrer">Deschide portalul oficial ONRC BPI <span aria-hidden="true">↗</span></a>
+                    }
+                </section>
+            }
+
+            @if (Model.CourtSearchPerformed)
+            {
+                <section class="court-results" aria-live="polite">
+                    <div class="court-results-heading">
+                        <div>
+                            <div class="eyebrow"><span class="eyebrow-line"></span> PORTALUL OFICIAL AL INSTANȚELOR</div>
+                            <h2>Dosare ECRIS pentru @Model.Company?.Name</h2>
+                        </div>
+                        @if (Model.CourtErrorMessage is null)
+                        {
+                            <span class="case-count">@Model.CourtCases.Count dosare găsite</span>
+                        }
+                    </div>
+                    @if (Model.CourtErrorMessage is not null)
+                    {
+                        <div class="alert-error" role="alert"><span>!</span> @Model.CourtErrorMessage</div>
+                    }
+                    else if (Model.CourtCases.Count == 0)
+                    {
+                        <p class="empty-cases">Nu au fost găsite dosare în care compania să apară ca parte în rezultatele returnate de ECRIS.</p>
+                    }
+                    else
+                    {
+                        <div class="case-list">
+                            @foreach (var courtCase in Model.CourtCases)
+                            {
+                                <article class="case-card">
+                                    <div class="case-card-heading">
+                                        <strong>Dosar nr. @courtCase.Number</strong>
+                                        <span>@courtCase.Institution</span>
+                                    </div>
+                                    <div class="case-details">
+                                        @if (courtCase.FiledDate.HasValue)
+                                        {
+                                            <span>Înregistrat: @courtCase.FiledDate.Value.ToString("dd.MM.yyyy")</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(courtCase.Stage))
+                                        {
+                                            <span>Stadiu: @courtCase.Stage</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(courtCase.Category))
+                                        {
+                                            <span>Materie: @courtCase.Category</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(courtCase.Subject))
+                                        {
+                                            <span>Obiect: @courtCase.Subject</span>
+                                        }
+                                    </div>
+                                    <div class="case-parties">
+                                        @foreach (var party in courtCase.MatchingParties)
+                                        {
+                                            <span>@party.Name@(string.IsNullOrWhiteSpace(party.Role) ? string.Empty : $" · {party.Role}")</span>
+                                        }
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                    <div class="source-caption">Rezultate furnizate de serviciul public SOAP/XML portalquery.just.ro. Verifică dosarul în portalul instanțelor pentru cele mai recente informații.</div>
+                </section>
+            }
+
+            <section class="section-block" id="surse">
+                <div class="section-heading">
+                    <div><div class="eyebrow">ACOPERIREA VERIFICĂRII</div><h2>O imagine completă, din surse oficiale.</h2></div>
+                    <span class="section-caption">Disponibilitatea surselor de date</span>
+                </div>
+                <div class="source-grid">
+                    <article class="source-card source-active">
+                        <div class="source-card-top"><span class="source-icon anaf-icon">A</span><span class="source-status connected"><i></i> CONECTAT</span></div>
+                        <h3>Fiscal · ANAF</h3>
+                        <p>Stare fiscală, cod TVA și perioade de înregistrare.</p>
+                        <div class="source-link">API oficial · v9 <span>↗</span></div>
+                    </article>
+                    <article class="source-card">
+                        <div class="source-card-top"><span class="source-icon onrc-icon">O</span><span class="source-status @(Model.OnrcIndexStatus?.IsReady == true ? "connected" : "unavailable")"><i></i> @(Model.OnrcIndexStatus?.IsReady == true ? "INDEX LOCAL GATA" : "IMPORT NECESAR")</span></div>
+                        <h3>Registrul Comerțului</h3>
+                        <p>Firme, EUID, reprezentanți și firme asociate din seturile deschise ONRC.</p>
+                        <div class="source-link">CSV oficial · snapshot local</div>
+                    </article>
+                    <article class="source-card">
+                        <div class="source-card-top"><span class="source-icon justice-icon">§</span><span class="source-status connected"><i></i> CONECTAT</span></div>
+                        <h3>Dosare în instanță · ECRIS</h3>
+                        <p>Caută dosare după parte prin serviciul oficial portalquery.just.ro.</p>
+                        <div class="source-link">SOAP/XML · CautareDosare <span>↗</span></div>
+                    </article>
+                    <article class="source-card">
+                        <div class="source-card-top"><span class="source-icon justice-icon">B</span><span class="source-status unavailable"><i></i> @(Model.BpiLookup?.Mode == FirmeCheck.Core.BpiLookupMode.Simulation ? "SIMULARE · DEVELOPMENT" : "ACCES LIVE INACTIV")</span></div>
+                        <h3>Insolvență · BPI</h3>
+                        <p>Simulare locală în Development. Căutarea reală ONRC necesită cont și contract tehnic.</p>
+                        <div class="source-link"><a href="https://myportal.onrc.ro/bpi_fo/login" target="_blank" rel="noopener noreferrer">Portal oficial ONRC BPI ↗</a></div>
+                    </article>
+                    <article class="source-card">
+                        <div class="source-card-top"><span class="source-icon finance-icon">↗</span><span class="source-status @(Model.FinancialHistory?.Years.Any(year => year.HasData) == true ? "connected" : "unavailable")"><i></i> @(Model.FinancialHistory?.Years.Any(year => year.HasData) == true ? "INTEROGAT" : "FĂRĂ BILANȚURI")</span></div>
+                        <h3>Financiar &amp; risc · ANAF</h3>
+                        <p>Bilanțuri anuale din 2014 până în prezent și scor Altman Z′ când datele permit calculul corect.</p>
+                        <div class="source-link">API oficial · bilanț</div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="disclaimer">
+                <span class="disclaimer-icon">i</span>
+                <p><strong>Transparență înainte de toate.</strong> ANAF v9, bilanțurile ANAF și ECRIS sunt interogate live. Datele ONRC provin dintr-un snapshot local, nu din acces live la RECOM. BPI afișează doar date demo în Development; în producție nu se efectuează o căutare live.</p>
+            </section>
+            <footer class="page-footer"><span>© 2026 FirmeCheck</span><span>Datele fiscale sunt furnizate de ANAF. Verifică întotdeauna informațiile la sursa oficială.</span></footer>
+        </div>
+    </main>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById("search-form").addEventListener("submit", function () {
+            const button = document.getElementById("search-button");
+            button.disabled = true;
+            button.querySelector("span").textContent = "Se verifică…";
+        });
+    </script>
+}
